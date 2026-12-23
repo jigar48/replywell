@@ -1,0 +1,52 @@
+# Runs only when someone with write access starts it. See "Test it and make the video" in the README.
+name: AI test and video
+on:
+  workflow_dispatch:
+    inputs:
+      ai:
+        description: Use Claude (paid, needs the ANTHROPIC_API_KEY secret). Untick for a free test.
+        type: boolean
+        default: true
+permissions: { contents: read }
+concurrency: { group: ai-video }
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: video/package-lock.json }
+      - name: Install the recorder
+        working-directory: video
+        run: npm ci && npm run setup
+      - name: Build the app
+        run: |
+          cp .env.example .env
+          docker compose -p replywell-video -f docker-compose.yml -f video/compose.yml build
+        env: { DEMO_PASSWORD: build-only, VIDEO_AGENT: rules }
+      - name: Add the key
+        if: inputs.ai
+        env: { KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::Add the ANTHROPIC_API_KEY secret in Settings > Secrets and variables > Actions."; exit 1; fi
+          code=$(curl -s -o /tmp/reply.json -w '%{http_code}' https://api.anthropic.com/v1/models/claude-opus-5-6 -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01")
+          if [ "$code" != 200 ]; then echo "::error::Claude refused the key (HTTP $code): $(jq -r '.error.message' /tmp/reply.json)"; exit 1; fi
+          printf '\nANTHROPIC_API_KEY=%s\n' "$KEY" >> .env
+      - name: Run the 84 test emails and record
+        working-directory: video
+        run: node make.mjs --no-build ${{ inputs.ai && '--ai' || '' }} --by "Jigar Prajapati" --link "jigar48.github.io/automatewithjigar"
+      - name: Show the test report
+        if: ${{ !cancelled() }}
+        run: f=reports/${{ inputs.ai && 'claude' || 'rules-baseline' }}.md; if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: replywell-video
+          path: |
+            replywell-ai-demo.mp4
+            replywell-demo.mp4
+            docs/thumbnail.png
+            reports/
+          if-no-files-found: ignore

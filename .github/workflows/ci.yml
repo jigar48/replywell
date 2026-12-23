@@ -1,0 +1,40 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: replywell, POSTGRES_PASSWORD: replywell, POSTGRES_DB: replywell_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U replywell -h 127.0.0.1" --health-interval 3s --health-retries 20
+    defaults: { run: { working-directory: api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: api/requirements*.txt }
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "*/package-lock.json" }
+      - run: npm ci && npm run build && npm run typecheck
+        working-directory: web
+      - name: Start the app in Docker, with AI off
+        run: cp .env.example .env && docker compose up -d --build --wait api worker web && docker compose exec -T api python -m app.cli seed-demo
+      - run: npm ci && npm run setup
+        working-directory: video
+      - name: Browser test
+        run: node e2e.mjs
+        working-directory: web
+        env: { DEMO_PASSWORD: change-me-too-please, NODE_PATH: "${{ github.workspace }}/video/node_modules" }
+      - if: failure()
+        run: docker compose logs --tail 50

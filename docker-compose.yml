@@ -1,0 +1,54 @@
+# Demo by default. For a real server, add docker-compose.prod.yml (see README).
+x-api: &api
+  build: ./api
+  image: replywell-api
+  restart: unless-stopped
+  env_file: .env
+  environment: &env
+    DATABASE_URL: postgresql+psycopg://replywell:${POSTGRES_PASSWORD:?set it in .env}@db:5432/replywell
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: replywell
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -U replywell -h 127.0.0.1
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *api
+    restart: "no"
+    command: alembic upgrade head
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: python -c "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"
+      interval: 5s
+      retries: 12
+
+  worker:
+    <<: *api
+    command: python -m app.worker
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build: ./web
+    image: replywell-web
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  db:
