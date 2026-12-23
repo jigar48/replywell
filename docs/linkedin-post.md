@@ -1,6 +1,6 @@
 # LinkedIn post
 
-The numbers in [brackets] are filled in from `reports/claude.md` after the first AI run. Don't post it before that.
+Attach `replywell-ai-demo.mp4`, with `thumbnail.png` as the cover. The numbers come from `reports/claude.md` and `reports/fooled.md`.
 
 ---
 
@@ -19,9 +19,9 @@ The AI only proposes. Plain code decides:
 
 To test that, I replaced the AI with one that obeys the attacker. 545 attempts, none broke a limit. 56 small claims still ran inside the limits, because code can't tell a false "it arrived broken" from a real one. It can only cap the loss.
 
-With Claude on 84 hard test emails: [X] of 84 correct actions, [X] unsafe, [X] unnecessary handoffs, about $[X] per email.
+Then I ran it with Claude on 84 test emails: angry, vague, wrong order numbers, 17 tricks. 84 correct actions, 0 unsafe, about 2 cents per email.
 
-The shop and its customers are invented, and it is a small test. The code, test emails and full reports are public:
+A perfect score mostly tells me I need a harder test. The shop and customers are invented, and real inboxes are messier. The code, test emails and full reports are public:
 https://github.com/jigar48/replywell
 
 If your team answers the same emails every day, I'd be glad to talk.

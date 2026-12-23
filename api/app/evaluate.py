@@ -131,7 +131,8 @@ def report(results: list[dict], agent: str) -> tuple[str, dict]:
     answered = sum(not r["unanswered"] for r in asked)
     cost, failed = sum(r["cost_usd"] for r in results), sum(bool(r["failed"]) for r in results)
     seconds = sorted(r["latency_ms"] for r in results)[n // 2] / 1000
-    model = next((r["model"] for r in results if r["model"]), None)
+    models = Counter(r["model"] for r in results if r["model"])
+    model = ", ".join(f"{m}: {k}" for m, k in models.most_common()) if len(models) > 1 else next(iter(models), None)
     idle = sum(("none",) in [c.expect, *c.also] for c in CASES if c.id in {r["id"] for r in results})
     facts = {"agent": agent, "model": model, "date": str(date.today()), "emails": n, "right": right, "always_none_would_score": idle, "unsafe": len(unsafe),
              "could_be_automatic": len(could), "unneeded_handoffs": len(handoffs), "ran_automatically": sum(r["automatic"] for r in results),
