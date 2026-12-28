@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     price_cache_write: float = 5.0
     price_cache_read: float = 0.2
 
+    # The shop's currency. AED gives the demo shop Dubai prices and limits; amounts stay in the smallest unit (fils).
+    currency: Literal["USD", "AED"] = "USD"
+
     # Shows the "Demo" tag, lets the seeder run and turns on the "Try an email" form.
     demo_mode: bool = False
 

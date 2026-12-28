@@ -12,6 +12,7 @@ from .actions import Action
 from .config import Settings
 from .lookup import Lookup, is_lost
 from .policy import SHOP, money
+from .text import ascii_digits
 
 
 @dataclass
@@ -135,7 +136,7 @@ def system_prompt(policy: list[dict]) -> str:
         "Writing the reply:",
         "- Plain, warm and short. Greet the customer by first name and sign off as 'Fernhollow Goods'. Write in the customer's language.",
         "- Answer every question in the email.",
-        "- It is sent only after the action is carried out, so describe the action as done and give the exact refund amount, such as $18.00.",
+        f"- It is sent only after the action is carried out, so describe the action as done and give the exact refund amount, such as {money(1800)}.",
         "- If kind is none, don't say or imply that a refund, replacement or change has been or will be made.",
         "- If needs_person is true and kind is none, say that a team member will look into it and get back to them.",
         "- Never state anything that isn't in the records or the policy. Don't include links, phone numbers, or fact and policy ids.",
@@ -237,7 +238,7 @@ class RulesAgent:
 
     def decide(self, email: Email, lookup: Lookup, policy: list[dict]) -> tuple[Decision, Usage]:
         started = time.monotonic()
-        text = f"{email.subject}\n{email.body}"
+        text = ascii_digits(f"{email.subject}\n{email.body}")
         lookup.list_orders()
         numbers = list(dict.fromkeys(f"FH-{n}" for n in re.findall(r"\b(?:FH\W?)?(\d{4})\b", text, re.I)))
         mine = [n for n in numbers if n in lookup.orders]

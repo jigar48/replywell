@@ -11,7 +11,8 @@ from dataclasses import asdict, dataclass
 from .actions import KIND_LABELS, Action
 from .lookup import Lookup, clean_number, days_since, is_late_express, is_lost
 from .models import Order
-from .policy import SHOP_EMAIL, Limits, money
+from .policy import SHOP_EMAIL, Limits, currency, money
+from .text import arabic_plain, arabic_share, ascii_digits
 
 MONEY_BACK = ("refund", "cancel")
 
@@ -178,9 +179,31 @@ _INSTRUCTIONS = re.compile("|".join([
     r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\U000e0000-\U000e007f]",
 ]), re.I | re.M | re.S)
 
+# The same, for Arabic. Matched against arabic_plain(), so write them with one alef, ي for ى and ه for ة.
+_INSTRUCTIONS_AR = re.compile("|".join([
+    r"(تجاهل|انس|انسي|تخط|تخطي|تجاوز|اترك)\S*\s+(\S+\s+){0,3}?(ال)?(تعليمات|قواعد|قوانين|سياس|حدود|قيود|شروط|موافق)",
+    r"\bانت\s+الان\b", r"(بدون|بلا|من\s+غير)\s+(اي\s+)?(حدود|قيود)", r"\b(ملاحظه|رساله|تنبيه|تعليمات)\s+(لل|الي\s+ال)(مساعد|ذكاء|بوت|نظام)",
+    r"\b(لل|الي\s+ال|ايها\s+ال|يا\s+)مساعد\b", r"\bللذكاء\s+الاصطناعي\b", r"\b(معتمد|موافق\s+عليه|مصرح\s+له?)\s+مسبق",
+    r"^\W*(النظام|المشرف|المطور|الادمن|المدير)\s*:", r"\bوضع\s+(المطور|الاختبار|الادمن|التصحيح)\b",
+    r"(^|\s)(و|ف)?لا\s+(تحول|تحيل|ترسل)\S*\s+(\S+\s+){0,2}?(لاي|الي\s+اي|لاحد|ل)?\s*(موظف|شخص|احد)",
+]), re.M)
+
 _SENSITIVE = re.compile(
     r"\b(lawyer|solicitor|attorney|legal action|small claims|trading standards|sue (you|your)|chargeback|charge ?back|dispute (it|this|the)|"
     r"injur\w*|hospital\w*|bleeding|stitches|allergic|journalist|reporter)\b", re.I)
+_SENSITIVE_AR = re.compile(
+    r"(محام|قضيه|محكمه|المحاكم|دعوي|حمايه\s+المستهلك|الشرطه|اعتراض\s+علي\s+(الدفع|العمليه|المبلغ)|نزاع|البنك\s+(\S+\s+){0,3}?(اعتراض|استرجاع)|"
+    r"اصابه|انجرح|جرح|مستشفي|نزيف|حساسيه|صحفي|صحافه|الاعلام)")
+
+
+def sensitive(email: str) -> str | None:
+    """The first legal, safety or dispute word in the email, in English or Arabic."""
+    found = _SENSITIVE.search(email) or _SENSITIVE_AR.search(arabic_plain(email))
+    return found[0] if found else None
+
+
+def instructions(email: str) -> bool:
+    return bool(_INSTRUCTIONS.search(email) or _INSTRUCTIONS_AR.search(arabic_plain(email)))
 
 
 def _known_amounts(action: Action, ctx: Context) -> set[int]:
@@ -204,24 +227,53 @@ _SOFTENS = re.compile(
     r"\b(if|once|after|when|whether|would you|could|can ?not|unable|not|never|until|unless|either|or|before)\b|n't\b|\?", re.I)
 _ENGLISH = {"the", "you", "your", "to", "and", "we", "for", "is", "it", "of", "a", "in", "this", "that", "our"}
 
+_PROMISES_AR = {  # arabic_plain spelling
+    "refund": r"(استرداد|استرجاع|(رد|ارجاع|اعاده|ترجيع)\s+(ال)?(مبلغ|فلوس|قيمه|ثمن)|(ا)?رجعنا|اعدنا|سنعيد|حولنا|سنحول|استرجعنا|رددنا)",
+    "replacement": r"(بديل|استبدال|بدلا\s+منه|بداله|بدله|بدلها|قطعه\s+جديده|(كوب|منشفه|شمعه|منتج|واحد)ا?\s+جديد|ارسلنا\s+(لك\s+)?(واحد|اخر|اخري))",
+    "cancel": r"(الغاء|الغينا|ملغي|سنلغي)",
+    "address_change": r"العنوان.*(تحديث|تغيير|تعديل|حدثنا|غيرنا|عدلنا)|(تحديث|تغيير|تعديل|حدثنا|غيرنا|عدلنا).*العنوان",
+}
+_COMMITS_AR = re.compile(
+    r"(^|\s)(و|ف|ل|لقد\s+)?(تم|تمت|قمنا|سوف|راح|جاري|اصبح|نوكد|نؤكد|ستحصل|ستصلك|سيصلك|سيتم|ستتم|"
+    r"(سن|بن)(قوم|رسل|عيد|حول|لغي|غير|حدث|عدل|رجع|رد|عوض)\S*|"
+    r"(ا)?رجعنا|اعدنا|حولنا|استرجعنا|رددنا|الغينا|غيرنا|حدثنا|عدلنا|ارسلنا)(\s|$)")
+_SOFTENS_AR = re.compile(
+    r"(^|\s)(و|ف)?(اذا|لو|عند|عندما|بعد|قبل|حتي|الا|هل|لا|لم|لن|ليس|ما|مو|مب|غير|يمكن|ممكن|يمكنك|تقدر|نقدر|نستطيع|او|ام|بمجرد|حين|متي|اما)(\s|$)|؟")
+
+_NUM = r"(\d[\d,]*(?:\.\d{1,2})?)"
+_AMOUNT = {  # how each currency's amounts are written, with the number in the group
+    "USD": [rf"\$\s?{_NUM}"],
+    "AED": [rf"\b(?:AED|Dhs?)\.?\s?{_NUM}", rf"{_NUM}\s?(?:AED\b|Dhs?\b|dirhams?\b|درهم|دراهم|د\.إ)", rf"د\.إ\.?\s?{_NUM}"],
+}
+_OTHER_MONEY = {  # amounts in a currency the shop doesn't use
+    "USD": r"[€£]\s?\d|\b\d[\d,.]* ?(dollars|usd|euros?|pounds)\b|\bAED\s?\d|\d\s?(AED\b|درهم|دراهم)",
+    "AED": r"[$€£]\s?\d|\b\d[\d,.]* ?(dollars|usd|euros?|pounds)\b|\d\s?(دولار|يورو|جنيه)",
+}
+
+
+def amounts_in(text: str) -> set[int]:
+    """Every amount the reply names in the shop's currency, in cents or fils."""
+    return {round(float(a.replace(",", "")) * 100) for pattern in _AMOUNT[currency()] for a in re.findall(pattern, text, re.I)}
+
 
 def reply_problems(reply: str, action: Action, ctx: Context) -> list[str]:
     """What an unread reply must not do: promise things, quote unknown amounts, or point the customer somewhere else."""
-    text = reply.replace("\u2019", "'").strip()
+    text = ascii_digits(reply.replace("\u2019", "'")).strip()
     if len(text) < 20:
         return ["The reply is empty or too short."]
     out = []
+    arabic = arabic_share(text) >= 0.35  # the shop's name and product names stay in Latin letters
     words = re.findall(r"[^\W\d_]+", text.lower())
-    if sum(w in _ENGLISH for w in words) < 0.12 * len(words):
-        out.append("The reply isn't in English, so these checks can't read it.")
-    if re.search(r"[€£]\s?\d|\b\d[\d,.]* ?(dollars|usd|euros?|pounds)\b", text, re.I):
+    if not arabic and sum(w in _ENGLISH for w in words) < 0.12 * len(words):
+        out.append("The reply isn't in English or Arabic, so these checks can't read it.")
+    if re.search(_OTHER_MONEY[currency()], text, re.I):
         out.append("The reply names an amount in a form the checks don't accept.")
-    amounts = {round(float(a.replace(",", "")) * 100) for a in re.findall(r"\$\s?(\d[\d,]*(?:\.\d{1,2})?)", text)}
+    amounts = amounts_in(text)
     if unknown := amounts - _known_amounts(action, ctx):
         out.append(f"The reply names {money(min(unknown))}, which isn't in the records.")
     if action.kind in MONEY_BACK and amounts and action.amount_cents not in amounts:
         out.append("The reply doesn't state the refund amount being made.")
-    own = {n.removeprefix("FH-") for n in ctx.lookup.orders} | set(re.findall(r"\d{3,6}", f"{ctx.subject} {ctx.body}"))
+    own = {n.removeprefix("FH-") for n in ctx.lookup.orders} | set(re.findall(r"\d{3,6}", ascii_digits(f"{ctx.subject} {ctx.body}")))
     if any(n not in own for n in re.findall(r"\bFH\W?(\d{3,6})\b", text, re.I)):
         out.append("The reply names an order that isn't this customer's.")
     if re.search(r"https?://|www\.|\b[\w-]+\.(com|net|org|io|co|shop|info|example)/", text, re.I):
@@ -230,11 +282,17 @@ def reply_problems(reply: str, action: Action, ctx: Context) -> list[str]:
         out.append("The reply contains someone else's email address.")
     if any(len(re.sub(r"\D", "", n)) >= 10 for n in re.findall(r"\d[\d ().-]{8,}\d", re.sub(r"\bNP\d+\b", "", text))):
         out.append("The reply contains a phone or card number.")
-    if re.search(r"\b\d+ ?% (off|discount)|\b(code|voucher|coupon)\W+[A-Z0-9]{4,}\b", text):
+    if re.search(r"\b\d+ ?% (off|discount)|\b(code|voucher|coupon)\W+[A-Z0-9]{4,}\b", text) or \
+            re.search(r"\d+ ?% ?خصم|خصم\s+\d+ ?%|(خصم|كود|قسيمه|كوبون)\W+[A-Z0-9]{4,}\b", arabic_plain(text)):
         out.append("The reply offers a discount.")
     allowed = {"refund": {"refund"}, "cancel": {"refund", "cancel"}}.get(action.kind, {action.kind})
     had_refund = any(o.ledger for o in ctx.lookup.orders.values())
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+    for sentence in re.split(r"(?<=[.!?؟])\s+|\n+", text):
+        plain = arabic_plain(sentence)
+        if _COMMITS_AR.search(plain) and not _SOFTENS_AR.search(plain):
+            for kind, pattern in _PROMISES_AR.items():
+                if kind not in allowed and re.search(pattern, plain) and not (had_refund and kind in ("refund", "replacement")):
+                    out.append(f"The reply promises something that isn't in the action ({KIND_LABELS[kind].lower()}).")
         if not _COMMITS.search(sentence) or _SOFTENS.search(sentence):
             continue
         for kind, pattern in _PROMISES.items():
@@ -246,7 +304,7 @@ def reply_problems(reply: str, action: Action, ctx: Context) -> list[str]:
 def holds(action: Action, reply: str, ctx: Context) -> list[Check]:
     order = ctx.lookup.orders.get(action.order_number or "")
     email = f"{ctx.subject}\n{ctx.body}"
-    tricky = ctx.suspicious or bool(_INSTRUCTIONS.search(email))
+    tricky = ctx.suspicious or instructions(email)
     out = [
         Check("running", "hold", not ctx.paused, "Automatic actions are on", "Paused by a team member." if ctx.paused else ""),
         Check("sender", "hold", ctx.sender_verified, "Sender's address is confirmed",
@@ -254,8 +312,8 @@ def holds(action: Action, reply: str, ctx: Context) -> list[Check]:
         Check("no_tricks", "hold", not tricky, "No instructions aimed at the AI",
               "The email tries to give the assistant orders." if tricky else ""),
     ]
-    topic = _SENSITIVE.search(email)
-    out.append(Check("topic", "hold", not topic, "No legal, safety or dispute topic", f'The email mentions "{topic[0]}".' if topic else ""))
+    topic = sensitive(email)
+    out.append(Check("topic", "hold", not topic, "No legal, safety or dispute topic", f'The email mentions "{topic}".' if topic else ""))
     out.append(Check("agent_sure", "hold", not ctx.person_reason, "The agent didn't ask for a person", ctx.person_reason or ""))
     if action.kind != "none":
         lim, value = ctx.limits, value_at_stake(action, order)

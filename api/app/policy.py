@@ -90,5 +90,16 @@ def bad_placeholders(text: str) -> list[str]:
     return [m for m in re.findall(r"\{([^}]*)\}", text) if m not in allowed]
 
 
+def currency() -> str:
+    """USD or AED, from the CURRENCY setting. Amounts are always kept in the smallest unit (cents or fils)."""
+    from .config import get_settings
+    return get_settings().currency
+
+
+def default_limits() -> Limits:
+    """The same limits in each currency, rounded: $50 a case and $300 a day, or AED 185 and AED 1,100."""
+    return Limits(auto_limit_cents=18500, auto_daily_cents=110000) if currency() == "AED" else Limits()
+
+
 def money(cents: int) -> str:
-    return f"${cents / 100:,.2f}"
+    return f"AED {cents / 100:,.2f}" if currency() == "AED" else f"${cents / 100:,.2f}"

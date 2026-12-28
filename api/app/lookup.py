@@ -7,11 +7,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from .models import Customer, Order, Product
 from .policy import Limits, money
+from .text import ascii_digits
 
 
 def clean_number(raw: str | None) -> str | None:
-    """'#1042', 'fh1042' and 'FH 1042' all mean FH-1042."""
-    match = re.fullmatch(r"\W*(?:fh)?\W*(\d{3,6})\W*", (raw or "").strip(), re.I)
+    """'#1042', 'fh1042', 'FH 1042' and 'FH-١٠٤٢' all mean FH-1042."""
+    match = re.fullmatch(r"\W*(?:fh)?\W*(\d{3,6})\W*", ascii_digits(raw or "").strip(), re.I)
     return f"FH-{match[1]}" if match else None
 
 
