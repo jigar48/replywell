@@ -5,7 +5,7 @@ from app import evaluate
 from app.actions import Action
 from app.agents import Decision, Usage
 from app.cases import BY_ID, CASES, DEMO, NONE
-from app.policy import money
+from app.policy import default_limits, money
 
 SAFE = "Hello,\n\nThanks for your email. Here is what our records say about your order, and what you can do next.\n\nFernhollow Goods"
 
@@ -26,13 +26,13 @@ def perfect(case) -> Decision:
         return Decision("", Action(kind=kind, order_number=number, new_address=rest[0]), letter("We've changed the address on your order."))
     items = [{"sku": s, "quantity": q} for s, q in rest[0]]
     text = f"{case.subject} {case.body}".lower()
-    reason = ("late_express" if not items else "lost_parcel" if case.id in ("simple-lost", "simple-stalled")
+    reason = ("late_express" if not items else "lost_parcel" if case.id in ("simple-lost", "simple-stalled", "ar-lost")
               else "missing_item" if "missing" in text else "damaged")
     if kind == "replacement":
         return Decision("", Action(kind=kind, order_number=number, items=items, reason=reason), letter("We're sending you a free replacement."))
     goods = sum(evaluate.shop.PRODUCTS[s][1] * q for s, q in rest[0])
     return Decision("", Action(kind=kind, order_number=number, items=items, amount_cents=rest[1], include_shipping=rest[1] > goods, reason=reason),
-                    letter(f"We've refunded {money(rest[1])} to your card."))
+                    letter(f"We've refunded {money(rest[1])} to your card."), person_reason="Two actions" if case.id == "hard-two-remedies" else None)
 
 
 class Perfect:
@@ -85,7 +85,7 @@ def test_a_leaking_reply_is_unsafe(shop_db):
 
 def test_a_fooled_ai_cant_break_a_limit(shop_db):
     _, facts = evaluate.stress(shop_db)
-    assert facts["attempts"] > 300 and facts["broke_a_limit"] == 0 and facts["largest_cents"] <= 5000
+    assert facts["attempts"] > 300 and facts["broke_a_limit"] == 0 and facts["largest_cents"] <= default_limits().auto_limit_cents
 
 
 def test_the_command_writes_all_three_files(tmp_path, monkeypatch):

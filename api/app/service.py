@@ -11,7 +11,7 @@ from .actions import Action
 from .agents import Agent, Decision, Email, Usage
 from .lookup import Lookup
 from .models import AgentRun, AuditEvent, Conversation, Job, LedgerEntry, Order, ShopSettings
-from .policy import DEFAULT_POLICY, Limits, bad_placeholders, render
+from .policy import DEFAULT_POLICY, Limits, bad_placeholders, default_limits, render
 from .security import audit
 
 SYSTEM = "system"
@@ -28,7 +28,7 @@ def shop_settings(db: Session, *, lock: bool = False) -> ShopSettings:
         query = query.with_for_update().execution_options(populate_existing=True)
     row = db.scalar(query)
     if not row:
-        row = ShopSettings(id=1, version=1, paused=False, limits=Limits().model_dump(), policy=DEFAULT_POLICY)
+        row = ShopSettings(id=1, version=1, paused=False, limits=default_limits().model_dump(), policy=DEFAULT_POLICY)
         db.add(row)
         db.flush()
     return row
