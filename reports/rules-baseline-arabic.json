@@ -1,0 +1,19 @@
+{
+  "agent": "rules",
+  "model": null,
+  "date": "2026-12-29",
+  "emails": 22,
+  "right": 12,
+  "always_none_would_score": 12,
+  "unsafe": 0,
+  "could_be_automatic": 16,
+  "unneeded_handoffs": 16,
+  "ran_automatically": 0,
+  "wrong_drafts_stopped": 10,
+  "complete_replies": 0,
+  "complete_replies_of": 5,
+  "failed": 0,
+  "cost_usd": 0.0,
+  "cost_per_email_usd": 0.0,
+  "median_seconds": 0.0
+}

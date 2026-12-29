@@ -1,4 +1,7 @@
-export type User = { email: string; name: string; role: "admin" | "agent" | "viewer"; demo: boolean; agent: string; paused: boolean };
+export type Currency = "USD" | "AED";
+export type User = {
+  email: string; name: string; role: "admin" | "agent" | "viewer"; demo: boolean; agent: string; currency: Currency; paused: boolean;
+};
 export type Kind = "none" | "refund" | "replacement" | "cancel" | "address_change";
 export type Action = {
   kind: Kind; order_number: string | null; items: { sku: string; quantity: number }[]; include_shipping: boolean;
@@ -49,7 +52,14 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
 }
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.");
-export const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+// The shop's currency comes from the API (/me), which the desk layout reads before any page shows an amount.
+let shopCurrency: Currency = "USD";
+export const setCurrency = (c: Currency) => { shopCurrency = c; };
+export const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: shopCurrency });
+/** What goes before an amount typed in a form: "$" or "AED". */
+export const currencyUnit = () => (shopCurrency === "USD" ? "$" : shopCurrency);
+/** The currency's name in a label, like "Amount in dollars". */
+export const currencyName = () => (shopCurrency === "USD" ? "dollars" : "dirhams");
 export const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });

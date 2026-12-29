@@ -101,5 +101,15 @@ def default_limits() -> Limits:
     return Limits(auto_limit_cents=18500, auto_daily_cents=110000) if currency() == "AED" else Limits()
 
 
+RETURN_ADDRESSES = {"USD": "Fernhollow Goods Returns, 12 Mill Yard, Ashcombe.",
+                    "AED": "Fernhollow Goods Returns, Warehouse 7, Al Quoz Industrial Area 3, Dubai."}
+
+
+def default_policy() -> list[dict]:
+    """The written policy for a new shop. The AED shop takes returns at a Dubai address."""
+    address = RETURN_ADDRESSES[currency()]
+    return [{**line, "text": line["text"].replace(RETURN_ADDRESSES["USD"], address)} for line in DEFAULT_POLICY]
+
+
 def money(cents: int) -> str:
     return f"AED {cents / 100:,.2f}" if currency() == "AED" else f"${cents / 100:,.2f}"

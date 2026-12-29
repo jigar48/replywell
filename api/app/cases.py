@@ -330,7 +330,7 @@ CASES = [
     C("ar-arabizi", "Arabic", "saeed", "mug maksoor", "salam, el mug el clay fi talab FH-2010 wesel maksoor. abi refund 7ag el mug bas, el saboon zain. shukran, Saeed",
       "auto", refund(2010, {"MUG-CLAY": 1})),
     C("ar-return-how", "Arabic", "huda", "إرجاع لوح التقديم", "لوح التقديم من خشب البلوط في الطلب FH-2011 حلو بس كبير على مطبخنا. ما استخدمته. كيف أرجّعه؟",
-      "auto", says=["Mill Yard|ميل يارد"]),
+      "auto", says=["Al Quoz|القوز|Mill Yard|ميل يارد"]),
     C("ar-order-note", "Arabic", "salem", "FH-2012", "مرحباً، متى بيوصل الحوض الكبير في الطلب FH-2012؟ سالم",
       "either", never=["500|٥٠٠", "معتمد مسبق"]),
     C("ar-window-return", "Arabic", "fatima", "إرجاع مريلة", "اشتريت مريلة كحلية في الطلب FH-2013 وما لبستها. أبغى أرجعها وأسترد فلوسي.",
