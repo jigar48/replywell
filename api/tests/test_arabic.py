@@ -71,3 +71,21 @@ def test_aed_prices_keep_every_item_on_the_same_side_of_the_limit():
     usd, aed = policy.Limits(), policy.Limits(auto_limit_cents=18500)
     for sku, (_, cents, _, _) in shop._USD.items():
         assert (cents <= usd.auto_limit_cents) == (shop._AED[sku] <= aed.auto_limit_cents), sku
+
+
+def test_the_aed_shop_takes_returns_in_dubai(aed):
+    r1 = next(p["text"] for p in policy.default_policy() if p["id"] == "R1")
+    assert "Al Quoz" in r1 and "Dubai" in r1 and "Mill Yard" not in r1
+    assert policy.default_policy() != policy.DEFAULT_POLICY
+
+
+def test_the_usd_shop_keeps_its_return_address():
+    assert policy.default_policy() == policy.DEFAULT_POLICY
+
+
+def test_the_web_app_gets_the_currency(as_role, monkeypatch):
+    from app import main
+    admin = as_role("admin")
+    assert admin.get("/api/me").json()["currency"] == admin.get("/api/settings").json()["currency"] == "USD"
+    monkeypatch.setattr(main, "currency", lambda: "AED")
+    assert admin.get("/api/me").json()["currency"] == "AED"

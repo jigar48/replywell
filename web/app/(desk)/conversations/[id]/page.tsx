@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { type Action, actionLabel, api, type AuditEvent, type Check, day, type Detail, eventDetail, type Kind, message, money, type Order, person, type Summary, when } from "@/lib/api";
+import { type Action, actionLabel, api, type AuditEvent, type Check, currencyName, day, type Detail, eventDetail, type Kind, message, money, type Order, person, type Summary, when } from "@/lib/api";
 import { useUser } from "@/lib/user";
 
 const plain = (a: Action, d: Detail) => {
@@ -66,7 +66,7 @@ function ActionForm({ d, action, onChange }: { d: Detail; action: Action; onChan
       {action.kind === "refund" && order && (
         <>
           <label className="tick"><input type="checkbox" checked={action.include_shipping} onChange={(e) => cover({ include_shipping: e.target.checked })} />Include the shipping fee ({money(order.shipping_cents)})</label>
-          <label>Amount in dollars
+          <label>Amount in {currencyName()}
             <input type="number" min={0} step="0.01" value={action.amount_cents / 100} onChange={(e) => onChange({ ...action, amount_cents: Math.round((+e.target.value || 0) * 100) })} />
           </label>
         </>

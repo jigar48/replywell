@@ -13,7 +13,7 @@ from .config import get_settings
 from .db import get_db
 from .lookup import Lookup
 from .models import AgentRun, AuditEvent, Conversation, Customer, LedgerEntry, User
-from .policy import LIMIT_LABELS, SHOP, Limits, render
+from .policy import LIMIT_LABELS, SHOP, Limits, currency, render
 from .security import COOKIE, admin, audit, current_user, integration, login, logout, support
 
 settings = get_settings()
@@ -84,7 +84,7 @@ class EmailIn(TestEmailIn):
 
 def user_out(user: User, db: Session):
     return {"email": user.email, "name": user.name, "role": user.role, "demo": settings.demo_mode, "agent": settings.agent,
-            "paused": service.shop_settings(db).paused}
+            "currency": currency(), "paused": service.shop_settings(db).paused}
 
 
 def summary(c: Conversation):
@@ -216,6 +216,7 @@ def settings_out(row):
     limits = Limits(**row.limits)
     rendered = {p["id"]: p["text"] for p in render(row.policy, limits)}
     return {"version": row.version, "paused": row.paused, "limits": row.limits, "labels": LIMIT_LABELS, "shop": SHOP,
+            "currency": currency(),
             "policy": [{**p, "rendered": rendered[p["id"]]} for p in row.policy]}
 
 

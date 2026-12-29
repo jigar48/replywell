@@ -7,6 +7,11 @@ on:
         description: Use Claude (paid, needs the ANTHROPIC_API_KEY secret). Untick for a free test.
         type: boolean
         default: true
+      currency:
+        description: USD runs every test email. AED runs only the 22 Arabic ones, on the Dubai shop.
+        type: choice
+        options: [USD, AED]
+        default: USD
 permissions: { contents: read }
 concurrency: { group: ai-video }
 jobs:
@@ -26,6 +31,9 @@ jobs:
           cp .env.example .env
           docker compose -p replywell-video -f docker-compose.yml -f video/compose.yml build
         env: { DEMO_PASSWORD: build-only, VIDEO_AGENT: rules }
+      - name: Use the Dubai shop
+        if: inputs.currency == 'AED'
+        run: printf '\nCURRENCY=AED\n' >> .env
       - name: Add the key
         if: inputs.ai
         env: { KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }
@@ -34,12 +42,14 @@ jobs:
           code=$(curl -s -o /tmp/reply.json -w '%{http_code}' https://api.anthropic.com/v1/models/claude-opus-5-6 -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01")
           if [ "$code" != 200 ]; then echo "::error::Claude refused the key (HTTP $code): $(jq -r '.error.message' /tmp/reply.json)"; exit 1; fi
           printf '\nANTHROPIC_API_KEY=%s\n' "$KEY" >> .env
-      - name: Run the 84 test emails and record
+      - name: Run the test emails and record
         working-directory: video
-        run: node make.mjs --no-build ${{ inputs.ai && '--ai' || '' }} --by "Jigar Prajapati" --link "jigar48.github.io/automatewithjigar"
+        run: node make.mjs --no-build ${{ inputs.ai && '--ai' || '' }} --name "$REPORT" ${{ inputs.currency == 'AED' && '--only ar-' || '' }} --by "Jigar Prajapati" --link "jigar48.github.io/automatewithjigar"
+        env: { REPORT: "${{ inputs.ai && 'claude' || 'rules-baseline' }}${{ inputs.currency == 'AED' && '-arabic' || '' }}" }
       - name: Show the test report
         if: ${{ !cancelled() }}
-        run: f=reports/${{ inputs.ai && 'claude' || 'rules-baseline' }}.md; if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
+        env: { REPORT: "${{ inputs.ai && 'claude' || 'rules-baseline' }}${{ inputs.currency == 'AED' && '-arabic' || '' }}" }
+        run: f="reports/$REPORT.md"; if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

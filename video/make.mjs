@@ -1,6 +1,7 @@
 // Records the product video. See "Make the video" in the README.
 //   node make.mjs --ai [--by "Your Name"] [--link example.com] [--skip-eval]
 //   node make.mjs            (AI off, no key needed)
+//   node make.mjs --ai --only ar- --name claude-arabic   (with CURRENCY=AED in .env: test only the Arabic emails)
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,17 +12,21 @@ import { parseArgs } from "node:util";
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, "..");
 const { values: opt } = parseArgs({ options: {
   ai: { type: "boolean", default: false }, by: { type: "string" }, link: { type: "string" }, out: { type: "string" },
-  "skip-eval": { type: "boolean", default: false }, "no-build": { type: "boolean", default: false } } });
+  "skip-eval": { type: "boolean", default: false }, "no-build": { type: "boolean", default: false },
+  only: { type: "string" }, name: { type: "string" } } });
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright").then((m) => m.default ?? m);
 const ffmpeg = process.env.FFMPEG_PATH ?? (await import("ffmpeg-static")).default;
 const out = opt.out ?? join(root, opt.ai ? "replywell-ai-demo.mp4" : "replywell-demo.mp4");
 const BASE = "http://127.0.0.1:3100", PASSWORD = "video-demo-password", K = 4 / 3, FPS = 30;
-const usd = (cents) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const fail = (m) => { console.error(`\n${m}`); process.exit(1); };
+if (!existsSync(join(root, ".env"))) fail("Copy .env.example to .env first.");
+const dotenv = readFileSync(join(root, ".env"), "utf8");
+// Captions use the shop's currency, from CURRENCY in .env, like the app.
+const currency = /^CURRENCY=(\S+)/m.exec(dotenv)?.[1] ?? "USD";
+const money = (cents) => (cents / 100).toLocaleString("en-US", { style: "currency", currency });
 const step = (m) => console.log(`\n> ${m}`);
 
-if (!existsSync(join(root, ".env"))) fail("Copy .env.example to .env first.");
-if (opt.ai && !/^ANTHROPIC_API_KEY=\S+/m.test(readFileSync(join(root, ".env"), "utf8"))) fail("Set ANTHROPIC_API_KEY in .env first.");
+if (opt.ai && !/^ANTHROPIC_API_KEY=\S+/m.test(dotenv)) fail("Set ANTHROPIC_API_KEY in .env first.");
 
 const env = { ...process.env, POSTGRES_PASSWORD: "videodemo", DEMO_PASSWORD: PASSWORD, VIDEO_AGENT: opt.ai ? "claude" : "rules" };
 function compose(...args) {
@@ -32,6 +37,7 @@ function compose(...args) {
 const run = (args) => new Promise((ok, bad) => spawn(ffmpeg, ["-v", "error", "-y", ...args], { stdio: "inherit" })
   .on("exit", (c) => (c === 0 ? ok() : bad(new Error("ffmpeg failed")))));
 const X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-r", String(FPS)];
+const name = opt.name ?? (opt.ai ? "claude" : "rules-baseline");
 const readReport = (name) => { const f = join(root, "reports", `${name}.json`); return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null; };
 
 const work = mkdtempSync(join(tmpdir(), "replywell-video-"));
@@ -43,13 +49,13 @@ try {
   compose("exec", "-T", "api", "python", "-m", "app.cli", "seed-demo");
 
   if (!opt["skip-eval"]) {
-    const [agent, name] = opt.ai ? ["claude", "claude"] : ["rules", "rules-baseline"];
-    step(`Running the 84 test emails (${opt.ai ? "paid API calls" : "AI off, free"})`);
-    compose("exec", "-T", "api", "python", "-m", "app.evaluate", "--agent", agent, "--out", `/tmp/${name}`);
+    const agent = opt.ai ? "claude" : "rules";
+    step(`Running ${opt.only ? `the test emails starting with ${opt.only}` : "all the test emails"} in ${currency} (${opt.ai ? "paid API calls" : "AI off, free"})`);
+    compose("exec", "-T", "api", "python", "-m", "app.evaluate", "--agent", agent, ...(opt.only ? ["--only", opt.only] : []), "--out", `/tmp/${name}`);
     mkdirSync(join(root, "reports"), { recursive: true });
     for (const f of [`${name}.md`, `${name}.json`, `${name}-details.json`]) compose("cp", `api:/tmp/${f}`, `reports/${f}`);
   }
-  const report = opt.ai ? readReport("claude") : null;
+  const report = opt.ai ? readReport(name) : null;
 
   browser = await chromium.launch({ args: [`--force-device-scale-factor=${K}`] });
   step("Recording the app");
@@ -179,7 +185,7 @@ async function recordApp() {
   await p.locator(`a[href="/conversations/${easy.id}"]`).waitFor();
   await sleep(1500);
   await open(easy);
-  await say(`An easy one: ${usd(easy.amount_cents)} refunded, reply sent, no waiting`);
+  await say(`An easy one: ${money(easy.amount_cents)} refunded, reply sent, no waiting`);
   await go(p.locator("#proposal .big"));
   await sleep(2600);
   await say("Each decision lists the facts and policy lines it used");
@@ -189,10 +195,10 @@ async function recordApp() {
   await sleep(2900);
 
   await inbox();
-  await say(`Above ${usd(limit).replace(".00", "")}, nothing moves without a person`);
+  await say(`Above ${money(limit).replace(".00", "")}, nothing moves without a person`);
   await open(risky);
   await sleep(1200);
-  await say(risky.kind === "refund" ? `This refund is ${usd(risky.amount_cents)}, so it waits` : `Cancelling this order returns ${usd(risky.amount_cents)}, so it waits`);
+  await say(risky.kind === "refund" ? `This refund is ${money(risky.amount_cents)}, so it waits` : `Cancelling this order returns ${money(risky.amount_cents)}, so it waits`);
   await go(p.locator("#proposal .checks li").first());
   await sleep(3000);
   await say("A person can approve, edit or reject the draft");
@@ -216,7 +222,7 @@ async function recordApp() {
   await p.getByLabel("Action").selectOption("refund");
   await p.locator(".qty input").first().fill("1");
   await sleep(500);
-  const amount = p.getByLabel("Amount in dollars");
+  const amount = p.getByLabel(/^Amount in /);
   await click(amount);
   await p.keyboard.press("ControlOrMeta+A");
   await p.keyboard.type("500", { delay: 90 });

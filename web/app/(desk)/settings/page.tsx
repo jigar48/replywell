@@ -1,6 +1,6 @@
 "use client";
 import { Fragment, useEffect, useState } from "react";
-import { api, message } from "@/lib/api";
+import { api, currencyUnit, message } from "@/lib/api";
 import { useUser } from "@/lib/user";
 
 type Settings = {
@@ -8,9 +8,9 @@ type Settings = {
   policy: { id: string; section: string; text: string; rendered: string }[];
 };
 const HINTS: Record<string, [string, string]> = {
-  auto_limit_cents: ["$", "Most that can be refunded, replaced, cancelled or redirected without a person"],
+  auto_limit_cents: ["", "Most that can be refunded, replaced, cancelled or redirected without a person"],
   auto_per_customer: ["in 30 days", "After this, the customer's next claim waits"],
-  auto_daily_cents: ["$", "Across the whole shop, over 24 hours"],
+  auto_daily_cents: ["", "Across the whole shop, over 24 hours"],
   return_days: ["days", "For unused items, after delivery"],
   damage_days: ["days", "Damaged, wrong or missing items, after delivery"],
   lost_days: ["days", "Without a tracking update"],
@@ -47,7 +47,7 @@ export default function SettingsPage() {
           const cents = key.endsWith("_cents"), [unit, hint] = HINTS[key];
           return (
             <label key={key}>{label}
-              <span className="unit">{cents && unit}<input type="number" min={0} disabled={!admin} value={cents ? s.limits[key] / 100 : s.limits[key]}
+              <span className="unit">{cents && currencyUnit()}<input type="number" min={0} disabled={!admin} value={cents ? s.limits[key] / 100 : s.limits[key]}
                 onChange={(e) => { setSaved(""); setS({ ...s, limits: { ...s.limits, [key]: Math.round((+e.target.value || 0) * (cents ? 100 : 1)) } }); }} />{!cents && unit}</span>
               <span className="hint">{hint}</span>
             </label>

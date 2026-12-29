@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from .models import Customer, DeliveryEvent, LedgerEntry, Order, OrderItem, Product, ShopSettings
-from .policy import DEFAULT_POLICY, Limits, currency, default_limits
+from .policy import Limits, currency, default_limits, default_policy
 
 _USD = {  # sku: (name, price in cents, stock, final sale)
     "MUG-SAGE": ("Stoneware mug, sage", 1800, 40, False), "MUG-CLAY": ("Stoneware mug, clay", 1800, 25, False),
@@ -176,7 +176,7 @@ def email(key: str) -> str:
 
 def seed(db: Session, now: datetime, limits: Limits | None = None):
     ago = lambda days: None if days is None else now - timedelta(days=days, hours=2)  # noqa: E731
-    db.add(ShopSettings(id=1, limits=(limits or default_limits()).model_dump(), policy=DEFAULT_POLICY))
+    db.add(ShopSettings(id=1, limits=(limits or default_limits()).model_dump(), policy=default_policy()))
     db.add_all(Product(sku=s, name=n, price_cents=p, stock=q, final_sale=f) for s, (n, p, q, f) in PRODUCTS.items())
     ids = {}
     for i, (key, (name, _)) in enumerate(CUSTOMERS.items(), 1):

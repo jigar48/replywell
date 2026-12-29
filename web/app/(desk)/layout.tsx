@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
-import { api, message, type User } from "@/lib/api";
+import { api, message, setCurrency, type User } from "@/lib/api";
 import { Logo } from "@/lib/logo";
 import { UserContext } from "@/lib/user";
 
@@ -13,7 +13,7 @@ export default function DeskLayout({ children }: { children: ReactNode }) {
 
   // Read again on every page change, so a pause by someone else shows up.
   useEffect(() => {
-    api<User>("/me").then(setUser, (e) => setError(message(e)));
+    api<User>("/me").then((u) => { setCurrency(u.currency); setUser(u); }, (e) => setError(message(e)));
   }, [path]);
 
   if (!user) return error ? <p className="notice error page">{error}</p> : null;
